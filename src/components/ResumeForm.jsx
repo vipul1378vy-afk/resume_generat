@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Autocomplete, Box, Popper, TextField, Typography } from "@mui/material";
+import { Autocomplete, Box, Checkbox, FormControlLabel, Popper, TextField, Typography } from "@mui/material";
 import Grid from "@mui/material/GridLegacy";
 
 const InputWidthPopper = (props) => (
@@ -25,8 +25,18 @@ export function validateField(field, value) {
     if (!text) return "";
     return /^(https?:\/\/)?(www\.)?linkedin\.com\/in\/[A-Za-z0-9][A-Za-z0-9_%.-]*\/?$/i.test(text) ? "" : "Enter a LinkedIn profile URL, such as linkedin.com/in/your-name.";
   }
-  if (["location", "experienceDetails", "skillsEducationDetails", "education"].includes(field)) return text ? "" : "This field is required.";
+  if (["location", "skillsEducationDetails", "education"].includes(field)) return text ? "" : "This field is required.";
   return "";
+}
+
+export function validateWorkExperienceEntry(entry) {
+  return {
+    role: entry.role?.trim() ? "" : "Add this position's job title.",
+    company: entry.company?.trim() ? "" : "Add the company name.",
+    startDate: entry.startDate ? "" : "Choose when you started.",
+    endDate: entry.isCurrent || entry.endDate ? "" : "Add an end date or mark this as your current role.",
+    details: entry.details?.trim().length >= 20 ? "" : "Add a few sentences about your work in this role.",
+  };
 }
 
 function FieldSection({ number, title, helper, children }) {
@@ -82,6 +92,23 @@ export default function ResumeForm({ formData, setFormData, setFieldErrors, hand
     setFormData((previous) => ({ ...previous, [field]: value }));
     setFieldErrors((previous) => ({ ...previous, [field]: validateField(field, value) }));
   };
+  const updateWorkExperience = (index, field, value) => {
+    const updatedEntry = { ...(workExperience[index] || {}), [field]: value };
+    setFormData((previous) => ({
+      ...previous,
+      workExperience: (previous.workExperience || []).map((entry, entryIndex) => entryIndex === index ? updatedEntry : entry),
+    }));
+    setFieldErrors((previous) => {
+      const rows = [...(previous.workExperience || [])];
+      const currentErrors = { ...(rows[index] || {}) };
+      const validation = validateWorkExperienceEntry(updatedEntry);
+      currentErrors[field] = validation[field];
+      if (field === "isCurrent") currentErrors.endDate = validation.endDate;
+      rows[index] = currentErrors;
+      return { ...previous, workExperience: rows };
+    });
+  };
+  const workExperience = formData.workExperience || [];
 
   const handlePhotoChange = async (event) => {
     const file = event.target.files?.[0];
@@ -188,14 +215,32 @@ export default function ResumeForm({ formData, setFormData, setFieldErrors, hand
           <Grid item xs={12}>
             {renderMultipleField("experience", "Projects & experience", "Type to search or add your own", "Choose a suggestion, or type a project or responsibility and press Enter.", options.experienceOptions)}
           </Grid>
-          <Grid item xs={12}><TextField className="long-answer-field" label="Tell us a little more about your experience" placeholder="What did you work on? What were you responsible for? Add tools, results, or challenges you handled." helperText={fieldErrors.experienceDetails || "A few sentences help the AI write more accurate experience bullets. Only include results you can stand behind."} error={Boolean(fieldErrors.experienceDetails)} value={formData.experienceDetails || ""} onChange={(event) => { const value = event.target.value; setFormData((previous) => ({ ...previous, experienceDetails: value })); setFieldErrors((previous) => ({ ...previous, experienceDetails: validateField("experienceDetails", value) })); }} multiline minRows={3} maxRows={3} fullWidth required inputProps={{ maxLength: 2000 }} /></Grid>
+          <Grid item xs={12}>
+            <div className="work-history-editor">
+              <div className="work-history-heading"><div><strong>Employment history <span>Optional</span></strong><p>Add up to six recent roles with the company and dates.</p></div>
+                <button type="button" className="work-history-add" disabled={workExperience.length >= 6} onClick={() => setFormData((previous) => ({ ...previous, workExperience: [...(previous.workExperience || []), { role: "", company: "", startDate: "", endDate: "", isCurrent: false, details: "" }] }))}>Add position</button>
+              </div>
+              {workExperience.map((entry, index) => (
+                <div className="work-history-row" key={`work-${index}`}>
+                  <div className="work-history-fields">
+                    <TextField label="Job title" placeholder="e.g. Frontend Developer" value={entry.role || ""} onChange={(event) => updateWorkExperience(index, "role", event.target.value)} error={Boolean(fieldErrors.workExperience?.[index]?.role)} helperText={fieldErrors.workExperience?.[index]?.role || ""} required fullWidth />
+                    <TextField label="Company" placeholder="Company name" value={entry.company || ""} onChange={(event) => updateWorkExperience(index, "company", event.target.value)} error={Boolean(fieldErrors.workExperience?.[index]?.company)} helperText={fieldErrors.workExperience?.[index]?.company || ""} required fullWidth />
+                    <TextField label="From" type="month" value={entry.startDate || ""} onChange={(event) => updateWorkExperience(index, "startDate", event.target.value)} error={Boolean(fieldErrors.workExperience?.[index]?.startDate)} helperText={fieldErrors.workExperience?.[index]?.startDate || ""} InputLabelProps={{ shrink: true }} required fullWidth />
+                    <TextField label={entry.isCurrent ? "To (Present)" : "To"} type="month" value={entry.isCurrent ? "" : (entry.endDate || "")} disabled={Boolean(entry.isCurrent)} onChange={(event) => updateWorkExperience(index, "endDate", event.target.value)} error={Boolean(fieldErrors.workExperience?.[index]?.endDate)} helperText={fieldErrors.workExperience?.[index]?.endDate || ""} InputLabelProps={{ shrink: true }} required={!entry.isCurrent} fullWidth />
+                  </div>
+                  <TextField className="work-history-details" label="Describe your work in simple words" placeholder="What did you do in this role? Mention projects, responsibilities, tools, or results. We’ll turn your notes into resume bullets." value={entry.details || ""} onChange={(event) => updateWorkExperience(index, "details", event.target.value)} error={Boolean(fieldErrors.workExperience?.[index]?.details)} helperText={fieldErrors.workExperience?.[index]?.details || "A few sentences are enough. Use your own words and only include real details."} multiline minRows={3} maxRows={3} inputProps={{ maxLength: 1000 }} required fullWidth />
+                  <div className="work-history-actions"><FormControlLabel control={<Checkbox size="small" checked={Boolean(entry.isCurrent)} onChange={(event) => updateWorkExperience(index, "isCurrent", event.target.checked)} />} label="I currently work here" /><button type="button" className="work-history-remove" onClick={() => { setFormData((previous) => ({ ...previous, workExperience: (previous.workExperience || []).filter((_, entryIndex) => entryIndex !== index) })); setFieldErrors((previous) => ({ ...previous, workExperience: (previous.workExperience || []).filter((_, entryIndex) => entryIndex !== index) })); }}>Remove</button></div>
+                </div>
+              ))}
+            </div>
+          </Grid>
         </Grid>
       </FieldSection>
 
       <FieldSection number="03" title="Skills & education" helper="Round out your profile with the qualifications that matter.">
         <Grid container spacing={1.5}>
           <Grid item xs={12}>
-            {renderMultipleField("skills", "Skills", "Type to search or add your own", "Choose a suggestion, or type any skill and press Enter.", options.skillsOptions)}
+            {renderMultipleField("skills", "Skills", "Type to search or add your own", "Up to 3 skills get short descriptions; larger lists use a compact layout.", options.skillsOptions)}
           </Grid>
           <Grid item xs={12}>
             {renderMultipleField("certifications", "Certifications (optional)", "Type to search or add your own", "Add any certifications you have, or leave this blank.", options.certificationsOptions, false)}
@@ -203,6 +248,7 @@ export default function ResumeForm({ formData, setFormData, setFieldErrors, hand
           <Grid item xs={12}>
             <TextField label="College or university" placeholder="Enter your college name" helperText={fieldErrors.education || "Add the institution where you studied."} error={Boolean(fieldErrors.education)} value={formData.education || ""} onChange={updateField("education")} required fullWidth />
           </Grid>
+          <Grid item xs={12} sm={6}><TextField label="CGPA or grade (optional)" placeholder="e.g. 8.4 / 10" value={formData.cgpa || ""} onChange={updateField("cgpa")} fullWidth /></Grid>
           <Grid item xs={12}><TextField className="long-answer-field" label="Add context about your skills & education" placeholder="How have you used your key skills? Mention relevant coursework, projects, or what you learned in your program." helperText={fieldErrors.skillsEducationDetails || "A few sentences help the AI connect your skills, certifications, and education to the role."} error={Boolean(fieldErrors.skillsEducationDetails)} value={formData.skillsEducationDetails || ""} onChange={(event) => { const value = event.target.value; setFormData((previous) => ({ ...previous, skillsEducationDetails: value })); setFieldErrors((previous) => ({ ...previous, skillsEducationDetails: validateField("skillsEducationDetails", value) })); }} multiline minRows={3} maxRows={3} fullWidth required inputProps={{ maxLength: 2000 }} /></Grid>
         </Grid>
       </FieldSection>

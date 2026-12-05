@@ -5,7 +5,7 @@ import ResumePreview from "../ResumePreview";
 import { templateName } from "./resumeConfig";
 
 export default function SavedResumesView({
-  resumes, error, selectedResume, openingResumeId, setActiveView,
+  resumes, error, selectedResume, openingResumeId, onNewResume,
   onPreview, onClosePreview, onDelete, onEdit, onDownload,
 }) {
   return <>
@@ -14,9 +14,9 @@ export default function SavedResumesView({
         <div>
           <div className="card-kicker">YOUR PRIVATE LIBRARY</div>
           <h2>My resumes</h2>
-          <p>Only you can see documents saved to this account.</p>
+          <p>Only you can see documents saved to this account. <span className="saved-resume-count">{resumes.length} saved</span></p>
         </div>
-        <Button className="generate-button" variant="contained" onClick={() => setActiveView("builder")}>+ New resume</Button>
+        <Button className="generate-button" variant="contained" onClick={onNewResume}>+ New resume</Button>
       </div>
       <Feedback message={error} />
       {resumes.length ? (
@@ -39,7 +39,7 @@ export default function SavedResumesView({
         <div className="feature-empty">
           <span>▤</span><h3>Your library is ready.</h3>
           <p>Generate a resume, then save it here to keep it private to your account.</p>
-          <Button className="generate-button" variant="contained" onClick={() => setActiveView("builder")}>Create your first resume</Button>
+          <Button className="generate-button" variant="contained" onClick={onNewResume}>Create your first resume</Button>
         </div>
       )}
     </section>

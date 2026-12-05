@@ -182,6 +182,25 @@ function validateResume(payload) {
   if (typeof generatedData.summaryText !== "string") return null;
   const photo = formData.photo === undefined ? "" : formData.photo;
   if (typeof photo !== "string" || (photo && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(photo) || Buffer.byteLength(photo) > 140 * 1024))) return null;
+  const workExperience = Array.isArray(formData.workExperience)
+    ? formData.workExperience.slice(0, 20).filter((entry) => entry && typeof entry === "object" && !Array.isArray(entry)).map((entry) => ({
+      role: cleanString(entry.role, 120),
+      company: cleanString(entry.company, 160),
+      startDate: cleanString(entry.startDate, 20),
+      endDate: cleanString(entry.endDate, 20),
+      isCurrent: Boolean(entry.isCurrent),
+      details: cleanString(entry.details, 1000),
+    }))
+    : [];
+  const experienceEntries = Array.isArray(generatedData.experienceEntries)
+    ? generatedData.experienceEntries.slice(0, 20).filter((entry) => entry && typeof entry === "object" && !Array.isArray(entry)).map((entry) => ({
+      role: cleanString(entry.role, 120),
+      company: cleanString(entry.company, 160),
+      startDate: cleanString(entry.startDate, 20),
+      endDate: cleanString(entry.endDate, 20),
+      bullets: Array.isArray(entry.bullets) ? entry.bullets.slice(0, 10).filter((value) => typeof value === "string").map((value) => cleanString(value, 1500)) : [],
+    }))
+    : [];
 
   const safeForm = {
     name: cleanString(formData.name, 120),
@@ -195,13 +214,16 @@ function validateResume(payload) {
     summary: formData.summary.slice(0, 50).map((value) => cleanString(value, 300)),
     experience: formData.experience.slice(0, 50).map((value) => cleanString(value, 500)),
     skills: formData.skills.slice(0, 50).map((value) => cleanString(value, 120)),
+    workExperience,
     skillsEducationDetails: cleanString(formData.skillsEducationDetails, 2000),
     certifications: formData.certifications.slice(0, 50).map((value) => cleanString(value, 200)),
     education: cleanString(formData.education, 500),
+    cgpa: cleanString(formData.cgpa, 80),
   };
   const safeGenerated = {
     summaryText: cleanString(generatedData.summaryText, 8000),
     experienceText: generatedData.experienceText.slice(0, 50).map((value) => cleanString(value, 1500)),
+    experienceEntries,
     skillsText: generatedData.skillsText.slice(0, 50).map((value) => cleanString(value, 800)),
   };
   const template = ["classic", "modern", "minimal", "executive", "editorial", "split", "green-sidebar", "timeline", "simple-serif", "compact"].includes(payload.template) ? payload.template : "classic";
@@ -234,17 +256,17 @@ async function handleOpenAI(request, response) {
 
   let body;
   try { body = await readJson(request); } catch (error) { return fail(response, error.status || 400, error.message); }
-  const { messages, length } = body;
+  const { messages, length, responseFormat } = body;
   const validMessages = Array.isArray(messages) && messages.length > 0 && messages.length <= 20 &&
     messages.every((message) => message && ["system", "user", "assistant"].includes(message.role) && typeof message.content === "string" && message.content.length <= 12000);
-  if (!validMessages || !Object.hasOwn(TOKEN_LIMITS, length)) return fail(response, 400, "Invalid generation request.");
+  if (!validMessages || !Object.hasOwn(TOKEN_LIMITS, length) || !["text", "json_object"].includes(responseFormat || "text")) return fail(response, 400, "Invalid generation request.");
   if (!consumeRateLimit(`ai:${request.user.id}`, 15, 60 * 1000)) return fail(response, 429, "Too many AI requests. Wait a minute and try again.");
 
   try {
     const providerResponse = await fetch("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ model: "gpt-4o-mini", messages, temperature: 0.7, max_tokens: TOKEN_LIMITS[length] }),
+      body: JSON.stringify({ model: "gpt-4o-mini", messages, temperature: 0.7, max_tokens: TOKEN_LIMITS[length], ...(responseFormat === "json_object" ? { response_format: { type: "json_object" } } : {}) }),
     });
     const data = await providerResponse.json();
     if (!providerResponse.ok) {

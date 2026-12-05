@@ -36,6 +36,11 @@ export default function ResumeBuilderView({ form, document, options, actions }) 
           <Button className="download-button save-resume-button" onClick={actions.onSave} disabled={!document.generatedData.summaryText}>
             {document.savedResumeId ? "Save changes" : "Save resume"}
           </Button>
+          {document.savedResumeId && (
+            <Button className="download-button save-resume-button" onClick={() => actions.onSave({ asNew: true })} disabled={!document.generatedData.summaryText}>
+              Save a copy
+            </Button>
+          )}
           <span className="generate-caption">AI writing uses your API credits</span>
         </div>
       </section>

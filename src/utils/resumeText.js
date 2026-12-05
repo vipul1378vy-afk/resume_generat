@@ -15,3 +15,10 @@ export function cleanResumeLines(value) {
     .map((line) => line.replace(/^\s*(?:[-•+]|\d+[.)])\s*/, "").trim())
     .filter(Boolean);
 }
+
+export function conciseResumeSummary(value, maxWords = 50) {
+  const text = cleanResumeText(value).replace(/\s+/g, " ");
+  const words = text.split(" ").filter(Boolean);
+  if (words.length <= maxWords) return text;
+  return `${words.slice(0, maxWords).join(" ").replace(/[,:;-]+$/, "")}...`;
+}
