@@ -1,70 +1,38 @@
-# Getting Started with Create React App
+# QuickResume
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+QuickResume is a React resume builder with a Node API. People can create their own account, generate resumes and cover letters, save them, choose a resume style, and manage their profile. Passwords are stored as salted scrypt hashes. Sessions use random, HTTP-only cookies. Resume and cover-letter database queries are always scoped to the signed-in user's ID.
 
-## Available Scripts
+## Run locally
 
-In the project directory, you can run:
+Requires Node.js 22.13 or newer.
 
-### `npm start`
+1. Copy `.env.example` to `.env`. Keep `.env` private and never commit it.
+2. Set `OPENAI_API_KEY` and a PostgreSQL `DATABASE_URL` in `.env`. The API key and database URL are only read by the server.
+3. In a terminal at the project root, run `npm run server` and leave it running.
+4. In a second terminal, run `npm start` and open `http://localhost:3000`.
+5. Choose **Create an account** to register. Each account gets its own private resumes and cover letters.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+The server creates the PostgreSQL tables on startup. If you have data in the old `data/folio.sqlite`, set `FOLIO_DB_PATH` to that file if it is in a different location, then run `npm run migrate:postgres` once after setting `DATABASE_URL`. The migration keeps the SQLite file unchanged and can be rerun safely.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Features
 
-### `npm test`
+- Email and password registration, sign-in, sign-out, and password changes
+- Per-account private saved resumes and cover letters
+- Seven selectable resume styles: Classic, Editorial, Split, Green Sidebar, Timeline, Simple Serif, and Compact, shown beside the preview
+- AI resume and cover-letter drafting, with PDF download
+- PostgreSQL storage for user profiles, sessions, resumes, and cover letters
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Deploying
 
-### `npm run build`
+Deploy this as one Node web service: the Node server serves both the built React app and API from the same origin. Use `npm ci && npm run build` as the build command and `npm run server` as the start command. The host must provide Node.js 22.13 through 24. Use Neon for managed PostgreSQL; the app service's local filesystem is not used for user data.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Set these values in the host's server-side environment. Never add the API key to the frontend or commit it to Git.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+- `NODE_ENV=production`
+- `OPENAI_API_KEY` set to your API key
+- `DATABASE_URL` set to the Neon connection string (keep it private)
+- `APP_ORIGIN` is optional for the default Render URL; set it to the exact public HTTPS origin only if you use a custom domain
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+Before deployment, create a Neon database, set its `DATABASE_URL` locally, and run `npm run migrate:postgres` to copy your existing accounts and documents. Then deploy and set `DATABASE_URL` and `OPENAI_API_KEY` in the hosting dashboard. Do not put secrets in `REACT_APP_*` variables or commit them. Existing sessions are not migrated, so users sign in again after deployment. The health-check endpoint is `/api/health`.
 
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+Use HTTPS in production. The session cookie is HTTP-only and marked Secure when `NODE_ENV=production`. Do not put the API key in a `REACT_APP_*` variable.

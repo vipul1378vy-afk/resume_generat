@@ -1,7 +1,11 @@
 {
-  "name": "ai-blog-writer",
+  "name": "quickresume",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.13.0 <25"
+  },
+  "proxy": "http://localhost:5000",
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
@@ -12,6 +16,7 @@
     "@testing-library/user-event": "^13.5.0",
     "axios": "^1.12.2",
     "jspdf": "^3.0.3",
+    "pg": "^8.23.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-scripts": "5.0.1",
@@ -19,6 +24,8 @@
   },
   "scripts": {
     "start": "react-scripts start",
+    "server": "node --env-file-if-exists=.env server/index.js",
+    "migrate:postgres": "node --env-file-if-exists=.env scripts/migrate-sqlite-to-postgres.js",
     "build": "react-scripts build",
     "test": "react-scripts test",
     "eject": "react-scripts eject"

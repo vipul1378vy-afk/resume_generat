@@ -1,16 +1,14 @@
-import React, { useState } from "react";
-import {
-  Box,
-  Tabs,
-  Tab,
-  Paper,
-  Typography,
-  Button,
-  CircularProgress,
-} from "@mui/material";
-import ResumeForm from "./ResumeForm";
-import ResumePreview from "./ResumePreview";
+import React, { useEffect, useState } from "react";
+import { validateField } from "./ResumeForm";
+import SavedResumesView from "./dashboard/SavedResumesView";
+import AccountSettingsView from "./dashboard/AccountSettingsView";
+import ResumeBuilderView from "./dashboard/ResumeBuilderView";
+import CoverLettersView from "./dashboard/CoverLettersView";
+import useAccountSettings from "../hooks/useAccountSettings";
+import useCoverLetters from "../hooks/useCoverLetters";
 import { callOpenAI } from "../utils/api";
+import { apiRequest } from "../api/client";
+import { cleanResumeLines, cleanResumeText } from "../utils/resumeText";
 import html2canvas from "html2canvas";
 import jsPDF from "jspdf";
 import {
@@ -18,199 +16,218 @@ import {
   experienceOptions,
   skillsOptions,
   certificationsOptions,
-  educationOptions,
 } from "./ResumeOptions";
-// import ParagraphResume from "./ParagraphResume";
 
-export default function ResumeTabs() {
-  const [tabIndex, setTabIndex] = useState(0);
+const emptyGeneratedData = () => ({ summaryText: "", experienceText: [], skillsText: [] });
+const resumeTitleFor = (formData) => [formData.name, formData.jobTitle].filter(Boolean).join(" — ") || "My resume";
 
+export default function ResumeDashboard({ activeView, setActiveView, user, onUserUpdate }) {
   const [formData, setFormData] = useState({
-    name: "",
+    name: user.displayName,
+    photo: "",
     jobTitle: "",
     location: "",
-    email: "",
+    email: user.email,
     phone: "",
     linkedin: "",
     summary: [],
     experience: [],
+    experienceDetails: "",
     skills: [],
+    skillsEducationDetails: "",
     certifications: [],
     education: "",
   });
-
-  const [generatedData, setGeneratedData] = useState({
-    summaryText: "",
-    experienceText: [],
-    skillsText: [],
-  });
-
+  const [generatedData, setGeneratedData] = useState(emptyGeneratedData);
+  const [template, setTemplate] = useState("classic");
+  const [savedResumeId, setSavedResumeId] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [generationError, setGenerationError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [savedResumes, setSavedResumes] = useState([]);
+  const [resumeListError, setResumeListError] = useState("");
+  const [selectedResume, setSelectedResume] = useState(null);
+  const [openingResumeId, setOpeningResumeId] = useState(null);
+  const coverView = useCoverLetters(activeView, formData, user);
+  const accountSettings = useAccountSettings(user, onUserUpdate);
 
-  const options = {
-    summaryOptions,
-    experienceOptions,
-    skillsOptions,
-    certificationsOptions,
-    educationOptions,
-  };
+  const options = { summaryOptions, experienceOptions, skillsOptions, certificationsOptions };
+
+  useEffect(() => {
+    let active = true;
+    if (activeView === "saved") {
+      apiRequest("/api/resumes")
+        .then((data) => { if (active) { setSavedResumes(data.resumes); setResumeListError(""); } })
+        .catch((error) => { if (active) setResumeListError(error.message); });
+    }
+    return () => { active = false; };
+  }, [activeView]);
 
   const handleChangeField = (field) => (event, value) => {
-    setFormData((prev) => ({
-      ...prev,
-      [field]: Array.isArray(value) ? value : value,
-    }));
+    const nextValue = Array.isArray(value) ? value : value;
+    setFormData((previous) => ({ ...previous, [field]: nextValue }));
+    setFieldErrors((previous) => ({ ...previous, [field]: validateField(field, nextValue) }));
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (rephrase = false) => {
+    const validationErrors = {};
+    ["name", "jobTitle", "location", "email", "phone", "summary", "experience", "experienceDetails", "skills", "education", "skillsEducationDetails"].forEach((field) => {
+      const message = validateField(field, formData[field] || "");
+      if (message) validationErrors[field] = message;
+    });
+    setFieldErrors(validationErrors);
+    if (Object.keys(validationErrors).length) {
+      setGenerationError("Fill in the required fields and correct the highlighted details before generating.");
+      return;
+    }
     setLoading(true);
+    setGenerationError("");
+    setSaveMessage("");
     const systemMessage = {
       role: "system",
-      content: "You are a professional resume writer.",
+      content: "You are a professional resume writer. Write concise, truthful resume content. Do not invent facts.",
     };
     try {
-      const summaryText = await callOpenAI(
-        [
-          systemMessage,
-          {
-            role: "user",
-            content: `Generate a professional summary for ${
-              formData.jobTitle
-            } using: ${formData.summary.join(", ")}`,
-          },
-        ],
-        "medium"
-      );
-
-      const experienceRaw = await callOpenAI(
-        [
-          systemMessage,
-          {
-            role: "user",
-            content: `Generate 5-8 bullet points for ${
-              formData.jobTitle
-            } using: ${formData.experience.join(", ")}`,
-          },
-        ],
-        "medium"
-      );
-      const experienceText = experienceRaw
-        .split("\n")
-        .filter((line) => line.trim())
-        .map((line) => line.replace(/^[-•\s]+/, ""));
-
+      const summaryRaw = await callOpenAI([
+        systemMessage,
+        { role: "user", content: `${rephrase ? `Write a fresh alternative version of this summary, changing the wording while keeping the same facts: ${generatedData.summaryText}. ` : ""}Write a professional summary for ${formData.jobTitle || "this candidate"}. Highlights: ${formData.summary.join(", ")}. Experience details: ${formData.experienceDetails || "None provided."}. Skills and education details: ${formData.skillsEducationDetails || "None provided."}. Use only supplied facts.` },
+      ], "medium");
+      const summaryText = cleanResumeText(summaryRaw);
+      const experienceRaw = await callOpenAI([
+        systemMessage,
+        { role: "user", content: `${rephrase ? `Write fresh alternative wording for these bullets, keeping their facts: ${generatedData.experienceText.join("; ")}. ` : ""}Write 4-6 concise resume bullet points for a ${formData.jobTitle || "candidate"}. Selected projects and responsibilities: ${formData.experience.join(", ") || "None selected."}. Candidate's detailed notes: ${formData.experienceDetails || "None provided."}. Make the bullets specific to the supplied work. Do not invent metrics, employers, tools, or outcomes.` },
+      ], "medium");
+      const experienceText = cleanResumeLines(experienceRaw);
       let skillsText = [];
-      if (formData.skills.length) {
-        const skillsRaw = await callOpenAI(
-          [
-            systemMessage,
-            {
-              role: "user",
-              content: `Generate bullet points for skills: ${formData.skills.join(
-                ", "
-              )}`,
-            },
-          ],
-          "medium"
-        );
-        skillsText = skillsRaw
-          .split("\n")
-          .map((line) => line.replace(/^[-•\s]+/, "").trim())
-          .filter(Boolean);
+      if (formData.skills.length || formData.skillsEducationDetails.trim()) {
+        const skillsRaw = await callOpenAI([
+          systemMessage,
+          { role: "user", content: `${rephrase ? `Rephrase these descriptions with fresh wording and preserve their meaning: ${generatedData.skillsText.join("; ")}. ` : ""}Write one concise resume description for each skill below, in the same order. Skills: ${formData.skills.join(", ") || "Extract the skills explicitly mentioned in the candidate notes."}. Certifications: ${formData.certifications.join(", ") || "None selected."}. Education: ${formData.education || "None selected."}. Candidate's skills and education notes: ${formData.skillsEducationDetails || "None provided."}. Use only skills and qualifications supported by the supplied details.` },
+        ], "medium");
+        skillsText = cleanResumeLines(skillsRaw);
       }
-
       setGeneratedData({ summaryText, experienceText, skillsText });
-      setTabIndex(1); // Automatically switch to Generated Resume tab
-    } catch (err) {
-      console.error(err);
-      setGeneratedData({
-        summaryText: "Error generating.",
-        experienceText: [],
-        skillsText: [],
-      });
+      setSavedResumeId(null);
+    } catch (error) {
+      console.error(error);
+      setGenerationError(error.status === 401
+        ? "Your session expired. Sign in again to generate a resume."
+        : error instanceof TypeError
+          ? "Can’t reach the resume API. Start it in another terminal with: npm run server"
+          : error.message || "Resume generation failed. Please try again.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
-  const handleDownload = async () => {
-    const input = document.getElementById("resume-preview");
-    const canvas = await html2canvas(input, { scale: 2 });
-    const imgData = canvas.toDataURL("image/png");
+  const handleSaveResume = async () => {
+    setSaveMessage("");
+    setSaveError("");
+    try {
+      const body = JSON.stringify({ title: resumeTitleFor(formData), formData, generatedData, template });
+      const result = savedResumeId
+        ? await apiRequest(`/api/resumes/${savedResumeId}`, { method: "PUT", body })
+        : await apiRequest("/api/resumes", { method: "POST", body });
+      setSavedResumeId(result.resume.id);
+      setSavedResumes((previous) => [result.resume, ...previous.filter((resume) => resume.id !== result.resume.id)]);
+      setSaveMessage("Saved to your private resumes.");
+    } catch (error) {
+      setSaveError(error.message || "Could not save this resume.");
+    }
+  };
+
+  const loadResume = async (resumeId) => {
+    setOpeningResumeId(resumeId);
+    try {
+      const { resume } = await apiRequest(`/api/resumes/${resumeId}`);
+      setSelectedResume(resume);
+    } catch (error) {
+      setResumeListError(error.message);
+    } finally {
+      setOpeningResumeId(null);
+    }
+  };
+
+  const editSelectedResume = () => {
+    if (!selectedResume) return;
+    setFormData({ experienceDetails: "", skillsEducationDetails: "", photo: "", ...selectedResume.formData });
+    setGeneratedData(selectedResume.generatedData);
+    setTemplate(selectedResume.template);
+    setSavedResumeId(selectedResume.id);
+    setSaveMessage("");
+    setSaveError("");
+    setGenerationError("");
+    setSelectedResume(null);
+    setActiveView("builder");
+  };
+
+  const deleteResume = async (resumeId) => {
+    try {
+      await apiRequest(`/api/resumes/${resumeId}`, { method: "DELETE" });
+      setSavedResumes((previous) => previous.filter((resume) => resume.id !== resumeId));
+      if (savedResumeId === resumeId) setSavedResumeId(null);
+    } catch (error) {
+      setResumeListError(error.message);
+    }
+  };
+
+  const handleDownload = async (resume = null) => {
+    const input = document.getElementById(resume ? "saved-resume-preview" : "resume-preview");
+    if (!input) return;
+    const canvas = await html2canvas(input, { scale: 2, backgroundColor: "#ffffff" });
+    const imageData = canvas.toDataURL("image/png");
     const pdf = new jsPDF("p", "mm", "a4");
-    const pdfWidth = pdf.internal.pageSize.getWidth();
-    const pdfHeight = pdf.internal.pageSize.getHeight();
-    const imgProps = pdf.getImageProperties(imgData);
-    const imgHeight = (imgProps.height * pdfWidth) / imgProps.width;
-
-    if (imgHeight < pdfHeight) {
-      pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, imgHeight);
-    } else {
-      let heightLeft = imgHeight;
-      let position = 0;
-      while (heightLeft > 0) {
-        pdf.addImage(imgData, "PNG", 0, position, pdfWidth, imgHeight);
-        heightLeft -= pdfHeight;
-        position -= pdfHeight;
-        if (heightLeft > 0) pdf.addPage();
-      }
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const imageHeight = (canvas.height * pageWidth) / canvas.width;
+    let remainingHeight = imageHeight;
+    let position = 0;
+    pdf.addImage(imageData, "PNG", 0, position, pageWidth, imageHeight);
+    remainingHeight -= pageHeight;
+    while (remainingHeight > 0) {
+      position -= pageHeight;
+      pdf.addPage();
+      pdf.addImage(imageData, "PNG", 0, position, pageWidth, imageHeight);
+      remainingHeight -= pageHeight;
     }
-
-    pdf.save(`${formData.name || "resume"}.pdf`);
+    pdf.save(`${resume?.formData?.name || formData.name || "resume"}.pdf`);
   };
 
-  return (
-    <Box>
-      {/* Tabs */}
-      <Tabs
-        value={tabIndex}
-        onChange={(e, val) => setTabIndex(val)}
-        sx={{ mb: 2 }}
-      >
-        <Tab label="Fill Form" />
-        <Tab label="Generated Resume" />
-        {/* <Tab label="Paragraph Input" /> */}
-      </Tabs>
+  if (activeView === "saved") {
+    return <SavedResumesView
+      resumes={savedResumes}
+      error={resumeListError}
+      selectedResume={selectedResume}
+      openingResumeId={openingResumeId}
+      setActiveView={setActiveView}
+      onPreview={loadResume}
+      onClosePreview={() => setSelectedResume(null)}
+      onDelete={deleteResume}
+      onEdit={editSelectedResume}
+      onDownload={handleDownload}
+    />;
+  }
 
-      {/* Tab Panels */}
-      {tabIndex === 0 && (
-        <Paper sx={{ p: 3, borderRadius: 2 }} elevation={3}>
-          <ResumeForm
-            formData={formData}
-            setFormData={setFormData}
-            handleChange={handleChangeField}
-            options={options}
-          />
-          <Box sx={{ mt: 2 }}>
-            <Button
-              variant="contained"
-              onClick={handleGenerate}
-              disabled={loading}
-            >
-              {loading ? <CircularProgress size={24} /> : "Generate AI Resume"}
-            </Button>
-          </Box>
-        </Paper>
-      )}
+  if (activeView === "cover") {
+    return <CoverLettersView {...coverView} />;
+  }
 
-      {tabIndex === 1 && (
-        <Paper sx={{ p: 3, borderRadius: 2 }} elevation={3}>
-          <Typography variant="h6" sx={{ mb: 2 }}>
-            Generated Resume
-          </Typography>
-          <ResumePreview formData={formData} generatedData={generatedData} />
-          <Box sx={{ mt: 2 }}>
-            <Button
-              variant="outlined"
-              onClick={handleDownload}
-              disabled={!generatedData.summaryText}
-            >
-              Download PDF
-            </Button>
-          </Box>
-        </Paper>
-      )}
+  if (activeView === "settings") {
+    return <AccountSettingsView {...accountSettings} />;
+  }
 
-      {/* {tabIndex === 2 && <ParagraphResume />} */}
-    </Box>
-  );
+  return <ResumeBuilderView
+    form={{ data: formData, setData: setFormData, errors: fieldErrors, setErrors: setFieldErrors }}
+    document={{ generatedData, template, loading, generationError, saveError, saveMessage, savedResumeId }}
+    options={options}
+    actions={{
+      onFieldChange: handleChangeField,
+      onGenerate: handleGenerate,
+      onSave: handleSaveResume,
+      onDownload: handleDownload,
+      onTemplateChange: setTemplate,
+    }}
+  />;
 }

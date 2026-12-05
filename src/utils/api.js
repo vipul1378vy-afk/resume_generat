@@ -1,5 +1,9 @@
-export const callOpenAI = async (messages, length) => {
-  throw new Error(
-    "OpenAI requests need a server-side endpoint. Do not put an API key in this React app; browser code is public."
-  );
+import { apiRequest } from "../api/client";
+
+export const callOpenAI = async (messages, length = "medium") => {
+  const data = await apiRequest("/api/generate", {
+    method: "POST",
+    body: JSON.stringify({ messages, length }),
+  });
+  return data.text;
 };
