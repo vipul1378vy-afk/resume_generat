@@ -353,6 +353,9 @@ async function handle(request, response) {
     return sendJson(response, 200, { ok: true });
   }
 
+  // The React app and its static assets must be reachable before a user signs in.
+  if (!pathname.startsWith("/api/")) return serveStatic(request, response);
+
   const user = await currentUser(request);
   if (!user) return fail(response, 401, "Your session expired. Sign in again.");
   request.user = user;
