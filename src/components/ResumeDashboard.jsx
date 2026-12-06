@@ -265,17 +265,25 @@ export default function ResumeDashboard({ activeView, setActiveView, user, onUse
     });
     const imageData = canvas.toDataURL("image/png");
     const imageHeight = (canvas.height * pageWidth) / canvas.width;
-    let remainingHeight = imageHeight;
+    // Avoid creating a nearly blank extra page from canvas rounding (often a
+    // fraction of a millimeter over the A4 boundary).
+    const fitScale = imageHeight > pageHeight && imageHeight <= pageHeight + 1
+      ? pageHeight / imageHeight
+      : 1;
+    const renderedWidth = pageWidth * fitScale;
+    const renderedHeight = imageHeight * fitScale;
+    const horizontalOffset = (pageWidth - renderedWidth) / 2;
+    let remainingHeight = renderedHeight;
     let position = 0;
-    pdf.addImage(imageData, "PNG", 0, position, pageWidth, imageHeight);
+    pdf.addImage(imageData, "PNG", horizontalOffset, position, renderedWidth, renderedHeight);
     remainingHeight -= pageHeight;
     while (remainingHeight > 0) {
       position -= pageHeight;
       pdf.addPage();
-      pdf.addImage(imageData, "PNG", 0, position, pageWidth, imageHeight);
+      pdf.addImage(imageData, "PNG", horizontalOffset, position, renderedWidth, renderedHeight);
       remainingHeight -= pageHeight;
     }
-    const pointsPerCssPixel = pageWidth / inputRect.width;
+    const pointsPerCssPixel = (pageWidth / inputRect.width) * fitScale;
     for (const link of pdfLinks) {
       let linkTop = link.y * pointsPerCssPixel;
       const linkBottom = (link.y + link.height) * pointsPerCssPixel;
@@ -284,7 +292,7 @@ export default function ResumeDashboard({ activeView, setActiveView, user, onUse
         const pageBottom = Math.min(linkBottom, (pageIndex + 1) * pageHeight);
         pdf.setPage(pageIndex + 1);
         pdf.link(
-          link.x * pointsPerCssPixel,
+          horizontalOffset + link.x * pointsPerCssPixel,
           linkTop - pageIndex * pageHeight,
           link.width * pointsPerCssPixel,
           pageBottom - linkTop,

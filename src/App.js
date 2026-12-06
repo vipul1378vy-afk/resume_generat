@@ -12,7 +12,7 @@ const navigation = [
 ];
 
 const pageCopy = {
-  builder: ["RESUME STUDIO", "Make your next move.", "Tell us what you’ve done. We’ll help you put it into words."],
+  builder: ["", "Make your next move.", "Tell us what you’ve done. We’ll help you put it into words."],
   saved: ["YOUR WORKSPACE", "Your resumes.", "Pick up where you left off."],
   cover: ["THE INTRODUCTION", "Write a cover letter.", "Give your application a thoughtful first impression."],
   settings: ["YOUR ACCOUNT", "Account settings.", "Manage your profile and keep your account secure."],
@@ -95,17 +95,16 @@ function App() {
             <p>Clear details help the AI write a resume that sounds like you.</p>
             <div className="sidebar-tip-note">Save your resume before you leave so you don’t lose your changes.</div>
           </div>
-          <div className="sidebar-footer"><span className="sidebar-footer-mark">f</span>Thoughtful tools for your next move.</div>
+          <div className="sidebar-footer"><span className="sidebar-footer-mark">Q</span>Thoughtful tools for your next move.</div>
         </aside>
 
         <main className="main-content">
           <div className="page-heading">
-            <div><div className="eyebrow"><span className="eyebrow-line" /> {eyebrow}</div><h1>{title}</h1><p>{description}</p></div>
+            <div>{eyebrow && <div className="eyebrow"><span className="eyebrow-line" /> {eyebrow}</div>}<h1>{title}</h1><p>{description}</p></div>
             <div className="heading-badge"><span>✦</span> AI assisted</div>
           </div>
           {authError && <Alert severity="warning" sx={{ mb: 2 }}>{authError}</Alert>}
           <ResumeBuilder activeView={activeView} setActiveView={setActiveView} user={user} onUserUpdate={setUser} />
-          <footer className="page-footer"><span>QUICKRESUME STUDIO</span></footer>
         </main>
       </div>
     </Box>

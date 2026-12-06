@@ -41,7 +41,6 @@ export default function ResumeBuilderView({ form, document, options, actions }) 
               Save a copy
             </Button>
           )}
-          <span className="generate-caption">AI writing uses your API credits</span>
         </div>
       </section>
 

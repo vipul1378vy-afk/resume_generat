@@ -18,8 +18,7 @@ export function validateField(field, value) {
   if (field === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(text) ? "" : "Enter a valid email address.";
   if (field === "phone") {
     if (!text) return "Enter your phone number.";
-    const digits = text.replace(/\D/g, "");
-    return /^[+\d\s().-]+$/.test(text) && digits.length >= 7 && digits.length <= 15 ? "" : "Enter a valid phone number, including country code if needed.";
+    return /^\d{10}$/.test(text) ? "" : "Enter a 10-digit phone number.";
   }
   if (field === "linkedin") {
     if (!text) return "";
@@ -91,6 +90,15 @@ export default function ResumeForm({ formData, setFormData, setFieldErrors, hand
     const value = event.target.value;
     setFormData((previous) => ({ ...previous, [field]: value }));
     setFieldErrors((previous) => ({ ...previous, [field]: validateField(field, value) }));
+  };
+  const updatePhone = (event) => {
+    const rawValue = event.target.value;
+    const digitsOnly = rawValue.replace(/\D/g, "");
+    const digits = /^\s*\+91/.test(rawValue)
+      ? digitsOnly.slice(2)
+      : digitsOnly.slice(0, 10);
+    setFormData((previous) => ({ ...previous, phone: digits }));
+    setFieldErrors((previous) => ({ ...previous, phone: validateField("phone", digits) }));
   };
   const updateWorkExperience = (index, field, value) => {
     const updatedEntry = { ...(workExperience[index] || {}), [field]: value };
@@ -202,7 +210,7 @@ export default function ResumeForm({ formData, setFormData, setFieldErrors, hand
           <Grid item xs={12} sm={6}><TextField label="Target job title" placeholder="e.g. Product Designer" value={formData.jobTitle} onChange={updateField("jobTitle")} error={Boolean(fieldErrors.jobTitle)} helperText={fieldErrors.jobTitle} required fullWidth /></Grid>
           <Grid item xs={12} sm={6}><TextField label="Location" placeholder="City, country" value={formData.location} onChange={updateField("location")} error={Boolean(fieldErrors.location)} helperText={fieldErrors.location} required fullWidth /></Grid>
           <Grid item xs={12} sm={6}><TextField label="Email address" type="email" placeholder="you@example.com" value={formData.email} onChange={updateField("email")} error={Boolean(fieldErrors.email)} helperText={fieldErrors.email} required fullWidth /></Grid>
-          <Grid item xs={12} sm={6}><TextField label="Phone number" type="tel" placeholder="+1 555 000 0000" value={formData.phone} onChange={updateField("phone")} error={Boolean(fieldErrors.phone)} helperText={fieldErrors.phone} inputProps={{ pattern: "[+0-9\\s().-]{7,20}" }} required fullWidth /></Grid>
+          <Grid item xs={12} sm={6}><TextField label="Phone number" type="tel" placeholder="10-digit phone number" value={formData.phone} onChange={updatePhone} error={Boolean(fieldErrors.phone)} helperText={fieldErrors.phone} inputProps={{ inputMode: "numeric", maxLength: 10, pattern: "[0-9]{10}" }} required fullWidth /></Grid>
           <Grid item xs={12} sm={6}><TextField label="LinkedIn profile (optional)" placeholder="linkedin.com/in/you" value={formData.linkedin} onChange={updateField("linkedin")} error={Boolean(fieldErrors.linkedin)} helperText={fieldErrors.linkedin || "Leave blank if you don’t have a LinkedIn profile."} inputProps={{ pattern: "(https?://)?(www\\.)?linkedin\\.com/in/[A-Za-z0-9][A-Za-z0-9_%.-]*/?" }} fullWidth /></Grid>
         </Grid>
       </FieldSection>
